@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#141619" />
+  <meta name="description" content="写真を撮って家具や部屋に寸法線を引いて記録できるPWAアプリ。拡大・ルーペ機能で矢印の位置を精密に指定できます。" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sunpo" />
+  <title>Sunpo — 写真に寸法を書き込めるメモアプリ</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Hidden file inputs for native camera capture and gallery upload -->
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+    <input type="file" id="galleryInput" accept="image/*" hidden />
+
+    <!-- Top Header -->
+    <header class="top-bar" id="topBar">
+      <div class="top-bar-left">
+        <button id="homeBtn" class="brand-btn" title="ホーム / プロジェクト一覧" aria-label="ホーム・プロジェクト一覧">
+          <img src="./icons/icon-192.png" alt="" class="brand-icon" width="28" height="28" />
+          <span class="brand-name">Sunpo</span>
+        </button>
+
+        <div id="projectTitleWrap" class="project-title-wrap hidden">
+          <span class="divider-v" aria-hidden="true"></span>
+          <input
+            type="text"
+            id="projectTitleInput"
+            class="project-title-input"
+            value="リビングの家具"
+            aria-label="プロジェクト名"
+            maxlength="48"
+          />
+          <span id="saveStatus" class="save-status" aria-live="polite">保存済み</span>
+        </div>
+      </div>
+
+      <div class="top-bar-right">
+        <button id="installPwaBtn" class="icon-pill-btn hidden" title="アプリをインストール">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="btn-label">インストール</span>
+        </button>
+
+        <div id="editorTopActions" class="editor-top-actions hidden">
+          <button id="undoBtn" class="icon-btn" title="元に戻す (Ctrl+Z)" aria-label="元に戻す" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <button id="redoBtn" class="icon-btn" title="やり直す (Ctrl+Shift+Z)" aria-label="やり直す" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+          </button>
+          <button id="newPhotoBtn" class="icon-btn" title="別の写真を読み込む" aria-label="別の写真を読み込む">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          </button>
+          <button id="exportBtn" class="primary-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>画像を保存</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Stage -->
+    <main class="stage" id="stage">
+      <!-- Welcome / Landing Screen -->
+      <section id="welcomeScreen" class="welcome-screen" aria-label="写真を選択して開始">
+        <div class="welcome-card">
+          <div class="welcome-hero">
+            <div class="welcome-visual">
+              <img src="./assets/sample-room.jpg" alt="家具の寸法記入サンプル" class="welcome-preview-img" />
+              <svg class="welcome-overlay-svg" viewBox="0 0 400 300" aria-hidden="true">
+                <!-- Sideboard width -->
+                <g stroke="#F59E0B" stroke-width="2.2" fill="none">
+                  <line x1="125" y1="168" x2="275" y2="168" />
+                  <polyline points="133,163 125,168 133,173" />
+                  <polyline points="267,163 275,168 267,173" />
+                  <line x1="125" y1="162" x2="125" y2="174" stroke-width="1.5" />
+                  <line x1="275" y1="162" x2="275" y2="174" stroke-width="1.5" />
+                </g>
+                <rect x="172" y="156" width="56" height="22" rx="11" fill="#141619" fill-opacity="0.9" stroke="#F59E0B" stroke-width="1.2" />
+                <text x="200" y="171" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">180 cm</text>
+
+                <!-- Bookshelf height -->
+                <g stroke="#38BDF8" stroke-width="2.2" fill="none">
+                  <line x1="306" y1="84" x2="306" y2="258" />
+                  <polyline points="301,92 306,84 311,92" />
+                  <polyline points="301,250 306,258 311,250" />
+                  <line x1="300" y1="84" x2="312" y2="84" stroke-width="1.5" />
+                  <line x1="300" y1="258" x2="312" y2="258" stroke-width="1.5" />
+                </g>
+                <rect x="276" y="160" width="60" height="22" rx="11" fill="#141619" fill-opacity="0.9" stroke="#38BDF8" stroke-width="1.2" />
+                <text x="306" y="175" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600">195 cm</text>
+              </svg>
+            </div>
+
+            <div class="welcome-copy">
+              <h1>写真に、そのまま寸法を。</h1>
+              <p class="welcome-subtitle">
+                撮った家具や部屋の写真に、ドラッグやクリックで寸法線を引いて数値をメモ。最大10倍の拡大と精密ルーペで、矢印の先端をぴったり合わせられます。
+              </p>
+
+              <div class="welcome-actions">
+                <button id="welcomeCameraBtn" class="cta-primary">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                  <span>写真を撮る</span>
+                </button>
+                <button id="welcomeGalleryBtn" class="cta-secondary">
+                  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                  <span>写真を選ぶ</span>
+                </button>
+              </div>
+
+              <div class="welcome-sub-actions">
+                <button id="welcomeSampleBtn" class="text-action-btn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span>サンプル写真で試す</span>
+                </button>
+                <span class="drop-hint">または写真をここにドラッグ＆ドロップ / 貼り付け</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Saved Projects Strip -->
+          <div id="recentProjectsSection" class="recent-projects hidden">
+            <div class="recent-header">
+              <h2>保存した写真メモ</h2>
+              <span id="recentCount" class="recent-count"></span>
+            </div>
+            <div id="recentProjectsGrid" class="recent-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Canvas Workspace -->
+      <section id="editorWorkspace" class="editor-workspace hidden" aria-label="寸法エディタ">
+        <canvas id="mainCanvas" class="main-canvas"></canvas>
+
+        <!-- Dynamic Status / Instruction Pill -->
+        <div id="canvasHint" class="canvas-hint hidden" role="status" aria-live="polite">
+          <span id="canvasHintText"></span>
+          <button id="cancelPendingBtn" class="hint-cancel-btn hidden">キャンセル</button>
+        </div>
+
+        <!-- Zoom Controls (Bottom Left) -->
+        <div class="zoom-dock" aria-label="拡大・縮小コントロール">
+          <button id="zoomOutBtn" class="zoom-btn" title="縮小 (-)" aria-label="縮小">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button id="zoomResetBtn" class="zoom-readout" title="全体表示にリセット (0)">100%</button>
+          <button id="zoomInBtn" class="zoom-btn" title="拡大 (+)" aria-label="拡大">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+
+        <!-- Bottom Floating Tool Dock -->
+        <nav class="tool-dock" aria-label="描画ツール">
+          <div class="tool-group mode-group">
+            <button id="modeDrawBtn" class="tool-btn active" data-mode="draw" title="寸法線を引く (D)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="9 8 5 12 9 16"/><polyline points="15 8 19 12 15 16"/><line x1="4" y1="6" x2="4" y2="18"/><line x1="20" y1="6" x2="20" y2="18"/></svg>
+              <span>寸法線</span>
+            </button>
+            <button id="modePanBtn" class="tool-btn" data-mode="select" title="選択・移動・パン (V / Space)">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+              <span>移動・選択</span>
+            </button>
+          </div>
+
+          <span class="dock-sep" aria-hidden="true"></span>
+
+          <div class="tool-group">
+            <button id="snapToggleBtn" class="tool-btn" title="水平・垂直・45°スナップ (Shiftで一時有効)" aria-pressed="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M4 20V4"/><path d="M4 20L15 9"/><path d="M9 20a5 5 0 0 0-5-5"/></svg>
+              <span>水平/垂直</span>
+            </button>
+            <button id="loupeToggleBtn" class="tool-btn active" title="先端拡大ルーペを表示" aria-pressed="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+              <span>ルーペ</span>
+            </button>
+            <button id="styleBtn" class="tool-btn" title="色・矢印・文字サイズ設定" aria-expanded="false">
+              <span id="activeColorDot" class="color-dot-indicator"></span>
+              <span>スタイル</span>
+            </button>
+            <button id="listToggleBtn" class="tool-btn" title="寸法一覧を開く" aria-expanded="false">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              <span>一覧 <em id="dimCountBadge" class="count-badge">0</em></span>
+            </button>
+          </div>
+        </nav>
+
+        <!-- Style Popover -->
+        <div id="stylePopover" class="floating-popover style-popover hidden" role="dialog" aria-label="描画スタイル設定">
+          <div class="popover-section">
+            <label class="popover-label">デフォルトの色</label>
+            <div class="swatch-row" id="defaultColorSwatches"></div>
+          </div>
+          <div class="popover-section">
+            <label class="popover-label">先端スタイル</label>
+            <div class="segmented-row" id="defaultCapButtons">
+              <button class="seg-btn active" data-cap="arrow">矢印 ↔</button>
+              <button class="seg-btn" data-cap="tick">製図 |-|</button>
+              <button class="seg-btn" data-cap="dot">ドット ●-●</button>
+            </div>
+          </div>
+          <div class="popover-section">
+            <div class="popover-label-row">
+              <label class="popover-label" for="labelScaleRange">文字・線の大きさ</label>
+              <span id="labelScaleValue" class="mono-val">1.0x</span>
+            </div>
+            <input type="range" id="labelScaleRange" min="0.6" max="1.8" step="0.1" value="1.0" class="styled-range" />
+          </div>
+        </div>
+
+        <!-- Inline Dimension Value Editor Popover -->
+        <div id="dimEditorPopover" class="floating-popover dim-editor-popover hidden" role="dialog" aria-label="寸法の入力と編集">
+          <div class="dim-editor-header">
+            <span class="dim-editor-title">寸法を入力</span>
+            <button id="closeDimEditorBtn" class="close-x-btn" aria-label="閉じる">✕</button>
+          </div>
+
+          <div class="dim-input-row">
+            <input
+              type="text"
+              id="dimValueInput"
+              class="dim-value-input"
+              inputmode="decimal"
+              placeholder="例: 120"
+              autocomplete="off"
+              aria-label="寸法の数値"
+            />
+            <div class="unit-chips" id="unitChips" role="group" aria-label="単位">
+              <button type="button" class="unit-chip active" data-unit="cm">cm</button>
+              <button type="button" class="unit-chip" data-unit="mm">mm</button>
+              <button type="button" class="unit-chip" data-unit="m">m</button>
+              <button type="button" class="unit-chip" data-unit="">なし</button>
+            </div>
+          </div>
+
+          <div class="dim-note-row">
+            <input
+              type="text"
+              id="dimNoteInput"
+              class="dim-note-input"
+              placeholder="メモ（例: 幅、高さ、奥行）"
+              maxlength="24"
+              aria-label="メモ・項目名"
+            />
+            <div class="quick-note-chips" id="quickNoteChips">
+              <button type="button" class="mini-chip" data-note="幅">幅</button>
+              <button type="button" class="mini-chip" data-note="高さ">高さ</button>
+              <button type="button" class="mini-chip" data-note="奥行">奥行</button>
+            </div>
+          </div>
+
+          <div class="dim-style-row">
+            <div class="swatch-row compact" id="itemColorSwatches"></div>
+            <div class="segmented-row compact" id="itemCapButtons">
+              <button type="button" class="seg-btn" data-cap="arrow" title="矢印">↔</button>
+              <button type="button" class="seg-btn" data-cap="tick" title="製図">|-|</button>
+              <button type="button" class="seg-btn" data-cap="dot" title="ドット">●</button>
+            </div>
+          </div>
+
+          <div class="dim-editor-footer">
+            <button type="button" id="deleteDimBtn" class="danger-ghost-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>削除</span>
+            </button>
+            <button type="button" id="confirmDimBtn" class="confirm-btn">決定</button>
+          </div>
+        </div>
+
+        <!-- Dimensions List Drawer -->
+        <aside id="dimListDrawer" class="side-drawer hidden" aria-label="寸法一覧">
+          <div class="drawer-header">
+            <h2>寸法一覧</h2>
+            <div class="drawer-header-actions">
+              <button id="clearAllDimsBtn" class="text-danger-btn" title="すべての寸法を削除">すべて削除</button>
+              <button id="closeListDrawerBtn" class="close-x-btn" aria-label="閉じる">✕</button>
+            </div>
+          </div>
+          <div id="dimListBody" class="drawer-body"></div>
+        </aside>
+      </section>
+    </main>
+
+    <!-- New Photo Source Modal -->
+    <div id="photoSourceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="写真を読み込み">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>新しい写真を開く</h2>
+          <button id="closePhotoSourceModal" class="close-x-btn" aria-label="閉じる">✕</button>
+        </div>
+        <div class="modal-actions-stack">
+          <button id="modalCameraBtn" class="modal-action-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <div>
+              <strong>カメラで撮影する</strong>
+              <small>スマホ・PCのカメラでその場で撮影</small>
+            </div>
+          </button>
+          <button id="modalGalleryBtn" class="modal-action-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <div>
+              <strong>アルバム・ファイルから選ぶ</strong>
+              <small>保存済みの写真（JPEG / PNG / WebP）</small>
+            </div>
+          </button>
+          <button id="modalSampleBtn" class="modal-action-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <div>
+              <strong>サンプル家具写真を使う</strong>
+              <small>操作を試せるリビングルーム写真</small>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live WebRTC Camera Capture Modal (for desktop/in-app shooting) -->
+    <div id="liveCameraModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="カメラ撮影">
+      <div class="camera-modal-card">
+        <div class="camera-video-wrap">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <div class="camera-reticle" aria-hidden="true"></div>
+        </div>
+        <div class="camera-controls">
+          <button id="cameraCancelBtn" class="cta-secondary">キャンセル</button>
+          <button id="cameraShutterBtn" class="shutter-btn" aria-label="撮影する">
+            <span class="shutter-inner"></span>
+          </button>
+          <button id="cameraNativeFallbackBtn" class="text-action-btn">ファイルから</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drag & Drop Overlay -->
+    <div id="dropOverlay" class="drop-overlay hidden" aria-hidden="true">
+      <div class="drop-overlay-box">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        <p>ここに写真をドロップして寸法を記入</p>
+      </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
