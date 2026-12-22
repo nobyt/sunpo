@@ -33,7 +33,8 @@ const state = {
   defaultColor: 'amber',
   defaultCap: 'arrow',
   defaultUnit: 'cm',
-  labelScale: 1.0,
+  fontScale: 1.0,
+  lineScale: 1.0,
 
   dimensions: [],
   selectedId: null,
@@ -119,8 +120,11 @@ const els = {
   stylePopover: $('stylePopover'),
   defaultColorSwatches: $('defaultColorSwatches'),
   defaultCapButtons: $('defaultCapButtons'),
-  labelScaleRange: $('labelScaleRange'),
-  labelScaleValue: $('labelScaleValue'),
+  fontScaleRange: $('fontScaleRange'),
+  fontScaleValue: $('fontScaleValue'),
+  fontScalePresets: $('fontScalePresets'),
+  lineScaleRange: $('lineScaleRange'),
+  lineScaleValue: $('lineScaleValue'),
 
   dimEditorPopover: $('dimEditorPopover'),
   closeDimEditorBtn: $('closeDimEditorBtn'),
@@ -130,6 +134,10 @@ const els = {
   quickNoteChips: $('quickNoteChips'),
   itemColorSwatches: $('itemColorSwatches'),
   itemCapButtons: $('itemCapButtons'),
+  itemFontScaleRange: $('itemFontScaleRange'),
+  itemFontScaleValue: $('itemFontScaleValue'),
+  itemFontDecBtn: $('itemFontDecBtn'),
+  itemFontIncBtn: $('itemFontIncBtn'),
   deleteDimBtn: $('deleteDimBtn'),
   confirmDimBtn: $('confirmDimBtn'),
 
@@ -338,7 +346,8 @@ function scheduleAutoSave() {
         imageBlob: state.imageBlob,
         thumbnail,
         dimensions: cloneDimensions(state.dimensions),
-        labelScale: state.labelScale
+        fontScale: state.fontScale,
+        lineScale: state.lineScale
       });
       els.saveStatus.textContent = '保存済み';
     } catch (err) {
@@ -427,12 +436,14 @@ function loadImageFromBlob(blob) {
 async function openEditorWithBlob(blob, options = {}) {
   try {
     const img = await loadImageFromBlob(blob);
+    const legacyScale = typeof options.labelScale === 'number' ? options.labelScale : 1.0;
     state.projectId = options.id || uid();
     state.projectTitle = options.title || generateDefaultTitle();
     state.imageBlob = blob;
     state.img = img;
     state.dimensions = cloneDimensions(options.dimensions || []);
-    state.labelScale = typeof options.labelScale === 'number' ? options.labelScale : 1.0;
+    state.fontScale = typeof options.fontScale === 'number' ? options.fontScale : legacyScale;
+    state.lineScale = typeof options.lineScale === 'number' ? options.lineScale : legacyScale;
     state.selectedId = null;
     state.draftDim = null;
     state.pendingStart = null;
@@ -440,8 +451,7 @@ async function openEditorWithBlob(blob, options = {}) {
     state.historyIndex = -1;
 
     els.projectTitleInput.value = state.projectTitle;
-    els.labelScaleRange.value = String(state.labelScale);
-    els.labelScaleValue.textContent = `${state.labelScale.toFixed(1)}x`;
+    syncGlobalScaleUI();
     els.saveStatus.textContent = '保存済み';
 
     switchView('editor');
@@ -481,7 +491,9 @@ async function openSavedProject(id) {
     id: proj.id,
     title: proj.title,
     dimensions: proj.dimensions || [],
-    labelScale: proj.labelScale || 1.0,
+    fontScale: proj.fontScale,
+    lineScale: proj.lineScale,
+    labelScale: proj.labelScale,
     skipInitialSave: true
   });
 }
@@ -656,6 +668,12 @@ function updateCanvasHint() {
 // ============================================================================
 // Inline Dimension Editor Popover
 // ============================================================================
+function syncItemFontScaleUI(scale) {
+  const val = typeof scale === 'number' ? scale : 1.0;
+  els.itemFontScaleRange.value = String(val);
+  els.itemFontScaleValue.textContent = `${Math.round(val * 100)}%`;
+}
+
 function openDimEditor(dim, focusInput = true) {
   state.selectedId = dim.id;
   closeStylePopover();
@@ -678,6 +696,9 @@ function openDimEditor(dim, focusInput = true) {
     btn.classList.toggle('active', btn.dataset.cap === (dim.cap || 'arrow'));
   });
 
+  // Sync per-dimension font size
+  syncItemFontScaleUI(dim.fontScale ?? 1.0);
+
   els.dimEditorPopover.classList.remove('hidden');
   positionDimEditor(dim);
   updateDimListUI();
@@ -695,7 +716,7 @@ function positionDimEditor(dim) {
   const stageW = els.editorWorkspace.clientWidth;
   const stageH = els.editorWorkspace.clientHeight;
   const popW = els.dimEditorPopover.offsetWidth || 332;
-  const popH = els.dimEditorPopover.offsetHeight || 245;
+  const popH = els.dimEditorPopover.offsetHeight || 295;
 
   // On narrow screens, pin neatly above the bottom dock
   if (stageW < 620) {
@@ -705,7 +726,7 @@ function positionDimEditor(dim) {
   }
 
   const ctx = els.canvas.getContext('2d');
-  const geom = computeLabelGeometry(ctx, dim, state.img, state.labelScale, false);
+  const geom = computeLabelGeometry(ctx, dim, state.img, { fontScale: state.fontScale, lineScale: state.lineScale }, false);
   const labelScreen = imageToScreen(geom.cx, geom.cy);
 
   // Try placing below the label pill; if too low, place above it
@@ -776,6 +797,18 @@ function buildSwatches(container, onSelect) {
   }
 }
 
+function syncGlobalScaleUI() {
+  els.fontScaleRange.value = String(state.fontScale);
+  els.fontScaleValue.textContent = `${Math.round(state.fontScale * 100)}%`;
+  els.fontScalePresets.querySelectorAll('.mini-chip').forEach((btn) => {
+    const preset = parseFloat(btn.dataset.scale);
+    btn.classList.toggle('active', Math.abs(preset - state.fontScale) < 0.03);
+  });
+
+  els.lineScaleRange.value = String(state.lineScale);
+  els.lineScaleValue.textContent = `${Math.round(state.lineScale * 100)}%`;
+}
+
 function syncDefaultStyleUI() {
   const spec = getColorSpec(state.defaultColor);
   els.activeColorDot.style.backgroundColor = spec.hex;
@@ -786,6 +819,7 @@ function syncDefaultStyleUI() {
   els.defaultCapButtons.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.cap === state.defaultCap);
   });
+  syncGlobalScaleUI();
 }
 
 function updateDimListUI() {
@@ -872,6 +906,7 @@ function finalizeNewDimension(p1, p2) {
     note: '',
     color: state.defaultColor,
     cap: state.defaultCap,
+    fontScale: 1.0,
     labelOffset: 0
   };
 
@@ -1213,7 +1248,7 @@ function handlePointerMove(e) {
     const dim = state.dimensions.find((d) => d.id === interaction.targetDimId);
     if (!dim) return;
     const ctx = els.canvas.getContext('2d');
-    const geom = computeLabelGeometry(ctx, dim, state.img, state.labelScale, false);
+    const geom = computeLabelGeometry(ctx, dim, state.img, { fontScale: state.fontScale, lineScale: state.lineScale }, false);
     const vx = curImg.x - geom.mx;
     const vy = curImg.y - geom.my;
     // Project pointer offset onto the line's normal vector
@@ -1320,7 +1355,12 @@ async function handleExport() {
   if (!state.img) return;
   els.exportBtn.disabled = true;
   try {
-    const blob = await exportAnnotatedBlob(state.img, state.dimensions, state.labelScale, 'image/png');
+    const blob = await exportAnnotatedBlob(
+      state.img,
+      state.dimensions,
+      { fontScale: state.fontScale, lineScale: state.lineScale },
+      'image/png'
+    );
     const safeName = (state.projectTitle.trim() || 'sunpo')
       .replace(/[\\/:*?"<>|]/g, '_')
       .slice(0, 40);
@@ -1488,9 +1528,27 @@ function bindEvents() {
     syncDefaultStyleUI();
   });
 
-  els.labelScaleRange.addEventListener('input', () => {
-    state.labelScale = parseFloat(els.labelScaleRange.value) || 1.0;
-    els.labelScaleValue.textContent = `${state.labelScale.toFixed(1)}x`;
+  els.fontScaleRange.addEventListener('input', () => {
+    state.fontScale = parseFloat(els.fontScaleRange.value) || 1.0;
+    syncGlobalScaleUI();
+    scheduleAutoSave();
+    requestRender();
+  });
+
+  els.fontScalePresets.addEventListener('click', (e) => {
+    const btn = e.target.closest('.mini-chip');
+    if (!btn) return;
+    const scale = parseFloat(btn.dataset.scale);
+    if (!Number.isFinite(scale)) return;
+    state.fontScale = scale;
+    syncGlobalScaleUI();
+    scheduleAutoSave();
+    requestRender();
+  });
+
+  els.lineScaleRange.addEventListener('input', () => {
+    state.lineScale = parseFloat(els.lineScaleRange.value) || 1.0;
+    syncGlobalScaleUI();
     scheduleAutoSave();
     requestRender();
   });
@@ -1583,6 +1641,29 @@ function bindEvents() {
       b.classList.toggle('active', b === btn);
     });
     updateSelectedDimField({ cap: btn.dataset.cap }, true);
+  });
+
+  const setSelectedItemFontScale = (scale, recordHistory) => {
+    const clamped = Math.round(Math.max(0.4, Math.min(3.0, scale)) * 100) / 100;
+    syncItemFontScaleUI(clamped);
+    updateSelectedDimField({ fontScale: clamped }, recordHistory);
+  };
+
+  els.itemFontScaleRange.addEventListener('input', () => {
+    setSelectedItemFontScale(parseFloat(els.itemFontScaleRange.value) || 1.0, false);
+  });
+  els.itemFontScaleRange.addEventListener('change', () => {
+    setSelectedItemFontScale(parseFloat(els.itemFontScaleRange.value) || 1.0, true);
+  });
+  els.itemFontDecBtn.addEventListener('click', () => {
+    const dim = getSelectedDim();
+    if (!dim) return;
+    setSelectedItemFontScale((dim.fontScale ?? 1.0) - 0.15, true);
+  });
+  els.itemFontIncBtn.addEventListener('click', () => {
+    const dim = getSelectedDim();
+    if (!dim) return;
+    setSelectedItemFontScale((dim.fontScale ?? 1.0) + 0.15, true);
   });
 
   els.deleteDimBtn.addEventListener('click', deleteSelectedDim);

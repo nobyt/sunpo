@@ -30,34 +30,49 @@ export function formatDimensionText(dim, isExport = false) {
   return note || valuePart;
 }
 
+function normalizeScales(scaleOrOpts) {
+  if (typeof scaleOrOpts === 'number') {
+    return { fontScale: scaleOrOpts, lineScale: scaleOrOpts };
+  }
+  const fallback = typeof scaleOrOpts?.labelScale === 'number' ? scaleOrOpts.labelScale : 1.0;
+  return {
+    fontScale: typeof scaleOrOpts?.fontScale === 'number' ? scaleOrOpts.fontScale : fallback,
+    lineScale: typeof scaleOrOpts?.lineScale === 'number' ? scaleOrOpts.lineScale : fallback
+  };
+}
+
 /**
  * Compute normalized visual scale relative to image dimensions so lines/labels
  * look balanced on any photo resolution (from 800px to 12MP+).
  */
-export function getBaseMetric(img, labelScale = 1.0) {
+export function getBaseMetric(img, scaleOrOpts = 1.0, dimFontScale = 1.0) {
+  const { fontScale, lineScale } = normalizeScales(scaleOrOpts);
   const longest = Math.max(img.naturalWidth, img.naturalHeight);
-  const unit = Math.max(0.75, longest / 1000) * labelScale;
+  const base = Math.max(0.75, longest / 1000);
+  const lineUnit = base * lineScale;
+  const fontUnit = base * fontScale * (typeof dimFontScale === 'number' ? dimFontScale : 1.0);
   return {
-    lineWidth: 2.8 * unit,
-    haloWidth: 6.2 * unit,
-    arrowLen: 15 * unit,
-    arrowHalfW: 6.2 * unit,
-    tickLen: 12 * unit,
-    dotRadius: 5.5 * unit,
-    fontSize: Math.round(16 * unit),
-    pillPadX: 11 * unit,
-    pillPadY: 5.5 * unit,
+    lineWidth: 2.8 * lineUnit,
+    haloWidth: 6.2 * lineUnit,
+    arrowLen: 15 * lineUnit,
+    arrowHalfW: 6.2 * lineUnit,
+    tickLen: 12 * lineUnit,
+    dotRadius: 5.5 * lineUnit,
+    fontSize: Math.max(8, Math.round(16 * fontUnit)),
+    pillPadX: 11 * fontUnit,
+    pillPadY: 5.5 * fontUnit,
     pillRadius: 999,
-    unit
+    unit: lineUnit,
+    fontUnit
   };
 }
 
 /**
  * Compute label pill center and bounding box in image pixel coordinates.
  */
-export function computeLabelGeometry(ctx, dim, img, labelScale, isExport = false) {
+export function computeLabelGeometry(ctx, dim, img, scaleOrOpts, isExport = false) {
   const text = formatDimensionText(dim, isExport);
-  const m = getBaseMetric(img, labelScale);
+  const m = getBaseMetric(img, scaleOrOpts, dim.fontScale ?? 1.0);
   const dx = dim.x2 - dim.x1;
   const dy = dim.y2 - dim.y1;
   const len = Math.hypot(dx, dy);
@@ -131,14 +146,17 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 export function drawDimension(ctx, dim, img, options = {}) {
   const {
     labelScale = 1.0,
+    fontScale,
+    lineScale,
     isSelected = false,
     isDraft = false,
     isExport = false,
     cameraScale = 1
   } = options;
 
+  const scales = normalizeScales({ labelScale, fontScale, lineScale });
   const color = getColorSpec(dim.color);
-  const geom = computeLabelGeometry(ctx, dim, img, labelScale, isExport);
+  const geom = computeLabelGeometry(ctx, dim, img, scales, isExport);
   const m = geom.metric;
   const { x1, y1, x2, y2 } = dim;
   const dx = x2 - x1;
@@ -289,18 +307,19 @@ export function drawDimension(ctx, dim, img, options = {}) {
   if (geom.text && !isDraft) {
     const px = geom.cx - geom.pillW / 2;
     const py = geom.cy - geom.pillH / 2;
+    const fUnit = m.fontUnit;
 
     ctx.save();
     ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
-    ctx.shadowBlur = 10 * m.unit;
-    ctx.shadowOffsetY = 2 * m.unit;
+    ctx.shadowBlur = 10 * fUnit;
+    ctx.shadowOffsetY = 2 * fUnit;
 
     drawRoundedRect(ctx, px, py, geom.pillW, geom.pillH, m.pillRadius);
     ctx.fillStyle = color.pillBg;
     ctx.fill();
 
     ctx.shadowColor = 'transparent';
-    ctx.lineWidth = (isSelected && !isExport ? 2.6 : 1.5) * m.unit;
+    ctx.lineWidth = (isSelected && !isExport ? 2.6 : 1.5) * Math.max(m.unit, fUnit * 0.85);
     ctx.strokeStyle = isSelected && !isExport ? '#F59E0B' : color.border;
     ctx.stroke();
 
@@ -308,7 +327,7 @@ export function drawDimension(ctx, dim, img, options = {}) {
     ctx.fillStyle = !dim.value && !dim.note && !isExport ? '#A1A8B3' : color.text;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(geom.text, geom.cx, geom.cy + m.unit * 0.6);
+    ctx.fillText(geom.text, geom.cx, geom.cy + fUnit * 0.6);
     ctx.restore();
   }
 
@@ -347,7 +366,8 @@ export function drawDimension(ctx, dim, img, options = {}) {
  * Automatically dodges the pointer so it never obscures the target.
  */
 export function drawMagnifierLoupe(ctx, canvasWidth, canvasHeight, state) {
-  const { img, dimensions, draftDim, labelScale, camera, loupe } = state;
+  const { img, dimensions, draftDim, camera, loupe } = state;
+  const scales = normalizeScales(state);
   if (!loupe || !loupe.active || !img) return;
 
   const isCompact = canvasWidth < 600;
@@ -392,7 +412,7 @@ export function drawMagnifierLoupe(ctx, canvasWidth, canvasHeight, state) {
 
   for (const dim of dimensions) {
     drawDimension(ctx, dim, img, {
-      labelScale,
+      ...scales,
       isSelected: false,
       isDraft: false,
       isExport: false,
@@ -402,7 +422,7 @@ export function drawMagnifierLoupe(ctx, canvasWidth, canvasHeight, state) {
 
   if (draftDim) {
     drawDimension(ctx, draftDim, img, {
-      labelScale,
+      ...scales,
       isSelected: false,
       isDraft: true,
       isExport: false,
@@ -481,7 +501,8 @@ export function drawMagnifierLoupe(ctx, canvasWidth, canvasHeight, state) {
  * Render the complete interactive canvas scene.
  */
 export function renderScene(canvas, state) {
-  const { img, camera, dimensions, selectedId, draftDim, labelScale, loupe } = state;
+  const { img, camera, dimensions, selectedId, draftDim, loupe } = state;
+  const scales = normalizeScales(state);
   const dpr = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
@@ -519,7 +540,7 @@ export function renderScene(canvas, state) {
     // Draw saved dimension lines
     for (const dim of dimensions) {
       drawDimension(ctx, dim, img, {
-        labelScale,
+        ...scales,
         isSelected: dim.id === selectedId,
         isDraft: false,
         isExport: false,
@@ -530,7 +551,7 @@ export function renderScene(canvas, state) {
     // Draw live draft line (while dragging or click-click placing)
     if (draftDim) {
       drawDimension(ctx, draftDim, img, {
-        labelScale,
+        ...scales,
         isSelected: false,
         isDraft: true,
         isExport: false,
@@ -554,7 +575,8 @@ export function renderScene(canvas, state) {
  * Returns { type: 'start' | 'end' | 'label' | 'line', dim } or null.
  */
 export function hitTestDimensions(canvas, state, screenX, screenY) {
-  const { img, camera, dimensions, selectedId, labelScale } = state;
+  const { img, camera, dimensions, selectedId } = state;
+  const scales = normalizeScales(state);
   if (!img || !dimensions.length) return null;
 
   const imgX = (screenX - camera.x) / camera.scale;
@@ -580,7 +602,7 @@ export function hitTestDimensions(canvas, state, screenX, screenY) {
   // 2. Check label pills & handles top-to-bottom (last drawn on top)
   for (let i = dimensions.length - 1; i >= 0; i--) {
     const dim = dimensions[i];
-    const geom = computeLabelGeometry(ctx, dim, img, labelScale, false);
+    const geom = computeLabelGeometry(ctx, dim, img, scales, false);
     const pad = 6 / camera.scale;
     if (
       geom.text &&
@@ -629,7 +651,8 @@ function pointToSegmentDistance(px, py, x1, y1, x2, y2) {
 /**
  * Render full-resolution annotated image to a Blob for download or Web Share API.
  */
-export function exportAnnotatedBlob(img, dimensions, labelScale = 1.0, mimeType = 'image/png') {
+export function exportAnnotatedBlob(img, dimensions, scaleOrOpts = 1.0, mimeType = 'image/png') {
+  const scales = normalizeScales(scaleOrOpts);
   return new Promise((resolve, reject) => {
     const outCanvas = document.createElement('canvas');
     outCanvas.width = img.naturalWidth;
@@ -639,7 +662,7 @@ export function exportAnnotatedBlob(img, dimensions, labelScale = 1.0, mimeType 
     ctx.drawImage(img, 0, 0);
     for (const dim of dimensions) {
       drawDimension(ctx, dim, img, {
-        labelScale,
+        ...scales,
         isSelected: false,
         isDraft: false,
         isExport: true,

@@ -212,10 +212,23 @@
           </div>
           <div class="popover-section">
             <div class="popover-label-row">
-              <label class="popover-label" for="labelScaleRange">文字・線の大きさ</label>
-              <span id="labelScaleValue" class="mono-val">1.0x</span>
+              <label class="popover-label" for="fontScaleRange">フォントサイズ（全体）</label>
+              <span id="fontScaleValue" class="mono-val">100%</span>
             </div>
-            <input type="range" id="labelScaleRange" min="0.6" max="1.8" step="0.1" value="1.0" class="styled-range" />
+            <input type="range" id="fontScaleRange" min="0.4" max="3.0" step="0.05" value="1.0" class="styled-range" />
+            <div class="preset-row" id="fontScalePresets">
+              <button type="button" class="mini-chip" data-scale="0.7">小</button>
+              <button type="button" class="mini-chip active" data-scale="1.0">標準</button>
+              <button type="button" class="mini-chip" data-scale="1.5">大</button>
+              <button type="button" class="mini-chip" data-scale="2.2">特大</button>
+            </div>
+          </div>
+          <div class="popover-section">
+            <div class="popover-label-row">
+              <label class="popover-label" for="lineScaleRange">線・矢印の太さ</label>
+              <span id="lineScaleValue" class="mono-val">100%</span>
+            </div>
+            <input type="range" id="lineScaleRange" min="0.5" max="2.2" step="0.1" value="1.0" class="styled-range" />
           </div>
         </div>
 
@@ -266,6 +279,18 @@
               <button type="button" class="seg-btn" data-cap="arrow" title="矢印">↔</button>
               <button type="button" class="seg-btn" data-cap="tick" title="製図">|-|</button>
               <button type="button" class="seg-btn" data-cap="dot" title="ドット">●</button>
+            </div>
+          </div>
+
+          <div class="dim-font-row">
+            <div class="popover-label-row">
+              <label class="popover-label" for="itemFontScaleRange">文字サイズ</label>
+              <span id="itemFontScaleValue" class="mono-val">100%</span>
+            </div>
+            <div class="font-size-control">
+              <button type="button" id="itemFontDecBtn" class="font-step-btn" title="文字を小さく" aria-label="文字を小さく">A-</button>
+              <input type="range" id="itemFontScaleRange" min="0.4" max="3.0" step="0.05" value="1.0" class="styled-range" aria-label="この寸法の文字サイズ" />
+              <button type="button" id="itemFontIncBtn" class="font-step-btn" title="文字を大きく" aria-label="文字を大きく">A+</button>
             </div>
           </div>
 
