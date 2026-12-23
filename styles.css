@@ -57,6 +57,7 @@ html, body {
   user-select: none;
   -webkit-user-select: none;
   overscroll-behavior: none;
+  touch-action: pan-x pan-y;
 }
 
 button, input {
@@ -104,6 +105,7 @@ button:disabled {
   border-bottom: 1px solid var(--border-subtle);
   z-index: 30;
   flex-shrink: 0;
+  touch-action: none;
 }
 
 .top-bar-left,
@@ -270,6 +272,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   padding: 24px 20px calc(32px + var(--safe-bottom));
+  touch-action: pan-y;
 }
 
 .welcome-card {
@@ -575,6 +578,8 @@ button:disabled {
   z-index: 15;
   max-width: calc(100% - 28px);
   white-space: nowrap;
+  pointer-events: none;
+  touch-action: none;
 }
 
 .hint-cancel-btn {
@@ -584,6 +589,7 @@ button:disabled {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: rgba(245, 158, 11, 0.15);
+  pointer-events: auto;
 }
 
 /* Zoom Dock */
@@ -601,6 +607,7 @@ button:disabled {
   padding: 4px;
   box-shadow: var(--shadow-float);
   z-index: 20;
+  touch-action: none;
 }
 
 .zoom-btn {
@@ -654,6 +661,7 @@ button:disabled {
   box-shadow: var(--shadow-float);
   z-index: 20;
   max-width: calc(100vw - 24px);
+  touch-action: none;
 }
 
 .tool-group {
@@ -694,8 +702,14 @@ button:disabled {
   font-weight: 600;
 }
 
+.mode-group .tool-btn {
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: var(--text-primary);
+}
+
 .mode-group .tool-btn.active {
   background: var(--accent);
+  border-color: var(--accent);
   color: var(--accent-ink);
 }
 
@@ -1157,6 +1171,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  touch-action: pan-y;
 }
 
 .drawer-empty {
@@ -1490,5 +1505,12 @@ button:disabled {
 
   .recent-delete-btn {
     opacity: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .project-title-input,
+  .dim-note-input {
+    font-size: 16px;
   }
 }

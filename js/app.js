@@ -27,7 +27,7 @@ const state = {
 
   camera: { x: 0, y: 0, scale: 1, fitScale: 1 },
 
-  mode: 'draw', // 'draw' | 'select'
+  mode: 'select', // 'select' (default move/select) | 'draw' (one-shot add dimension)
   snapEnabled: false,
   loupeEnabled: true,
   defaultColor: 'amber',
@@ -109,7 +109,6 @@ const els = {
   zoomInBtn: $('zoomInBtn'),
 
   modeDrawBtn: $('modeDrawBtn'),
-  modePanBtn: $('modePanBtn'),
   snapToggleBtn: $('snapToggleBtn'),
   loupeToggleBtn: $('loupeToggleBtn'),
   styleBtn: $('styleBtn'),
@@ -457,7 +456,7 @@ async function openEditorWithBlob(blob, options = {}) {
     switchView('editor');
     closeDimEditor();
     closeStylePopover();
-    setMode('draw');
+    setMode('select');
     updateCanvasHint();
 
     // Wait a frame so canvas has layout dimensions before fitting
@@ -540,7 +539,7 @@ async function loadSamplePhoto() {
       title: 'リビング家具サンプル',
       dimensions: sampleDims
     });
-    showToast('サンプル写真を読み込みました。ドラッグやクリックで寸法を追加できます');
+    showToast('サンプル写真を読み込みました。「寸法を追加」ボタンから寸法線を引けます');
   } catch (err) {
     console.error(err);
     showToast('サンプル写真の読み込みに失敗しました');
@@ -637,10 +636,17 @@ function captureFromLiveCamera() {
 function setMode(mode) {
   state.mode = mode;
   els.modeDrawBtn.classList.toggle('active', mode === 'draw');
-  els.modePanBtn.classList.toggle('active', mode === 'select');
+  els.modeDrawBtn.setAttribute('aria-pressed', String(mode === 'draw'));
   els.canvas.classList.toggle('mode-select', mode === 'select');
 
-  if (mode === 'select') {
+  if (mode === 'draw') {
+    closeStylePopover();
+    closeDimEditor();
+    state.selectedId = null;
+    els.canvas.classList.remove('hover-handle', 'hover-line');
+    updateDimListUI();
+    requestRender();
+  } else {
     cancelPendingPoint();
   }
   updateCanvasHint();
@@ -657,6 +663,10 @@ function cancelPendingPoint() {
 function updateCanvasHint() {
   if (state.pendingStart) {
     els.canvasHintText.textContent = '2点目をクリック / タップして寸法線を確定（拡大・移動もできます）';
+    els.cancelPendingBtn.classList.remove('hidden');
+    els.canvasHint.classList.remove('hidden');
+  } else if (state.mode === 'draw') {
+    els.canvasHintText.textContent = 'ドラッグまたは2点タップで寸法線を追加';
     els.cancelPendingBtn.classList.remove('hidden');
     els.canvasHint.classList.remove('hidden');
   } else {
@@ -829,7 +839,7 @@ function updateDimListUI() {
     els.dimListBody.innerHTML = `
       <div class="drawer-empty">
         まだ寸法線がありません。<br/>
-        写真の上をドラッグ、または2点クリックして寸法線を作成してください。
+        下の「寸法を追加」ボタンから寸法線を作成してください。
       </div>
     `;
     return;
@@ -914,7 +924,7 @@ function finalizeNewDimension(p1, p2) {
   state.pendingStart = null;
   state.draftDim = null;
   state.loupe.active = false;
-  updateCanvasHint();
+  setMode('select');
   pushHistory();
   openDimEditor(newDim, true);
   return newDim;
@@ -924,7 +934,11 @@ function handlePointerDown(e) {
   if (!state.img) return;
   if (e.button === 2) return; // Ignore right-click context
 
-  els.canvas.setPointerCapture(e.pointerId);
+  try {
+    els.canvas.setPointerCapture(e.pointerId);
+  } catch {
+    // Ignore if pointer cannot be captured
+  }
   const pt = getCanvasLocalPoint(e);
   interaction.pointers.set(e.pointerId, pt);
 
@@ -935,6 +949,7 @@ function handlePointerDown(e) {
     const pts = Array.from(interaction.pointers.values());
     interaction.isPinching = true;
     interaction.activeAction = null;
+    els.canvas.classList.remove('panning');
     interaction.pinchStartDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
     interaction.pinchStartScale = state.camera.scale;
     interaction.pinchStartMid = {
@@ -994,52 +1009,54 @@ function handlePointerDown(e) {
     return;
   }
 
-  // Check hit on existing dimension handles, labels, or lines
-  const hit = hitTestDimensions(els.canvas, state, pt.x, pt.y);
+  // Check hit on existing dimension handles, labels, or lines (only in move/select mode)
+  if (state.mode === 'select') {
+    const hit = hitTestDimensions(els.canvas, state, pt.x, pt.y);
 
-  if (hit && (hit.type === 'start' || hit.type === 'end')) {
-    state.selectedId = hit.dim.id;
-    closeDimEditor();
-    interaction.activeAction = hit.type === 'start' ? 'drag-start' : 'drag-end';
-    interaction.targetDimId = hit.dim.id;
-    if (state.loupeEnabled) {
-      const targetX = hit.type === 'start' ? hit.dim.x1 : hit.dim.x2;
-      const targetY = hit.type === 'start' ? hit.dim.y1 : hit.dim.y2;
-      state.loupe = {
-        active: true,
-        screenX: pt.x,
-        screenY: pt.y,
-        imgX: targetX,
-        imgY: targetY,
-        snapLabel: ''
-      };
+    if (hit && (hit.type === 'start' || hit.type === 'end')) {
+      state.selectedId = hit.dim.id;
+      closeDimEditor();
+      interaction.activeAction = hit.type === 'start' ? 'drag-start' : 'drag-end';
+      interaction.targetDimId = hit.dim.id;
+      if (state.loupeEnabled) {
+        const targetX = hit.type === 'start' ? hit.dim.x1 : hit.dim.x2;
+        const targetY = hit.type === 'start' ? hit.dim.y1 : hit.dim.y2;
+        state.loupe = {
+          active: true,
+          screenX: pt.x,
+          screenY: pt.y,
+          imgX: targetX,
+          imgY: targetY,
+          snapLabel: ''
+        };
+      }
+      updateDimListUI();
+      requestRender();
+      return;
     }
-    updateDimListUI();
-    requestRender();
-    return;
-  }
 
-  if (hit && hit.type === 'label') {
-    state.selectedId = hit.dim.id;
-    interaction.activeAction = 'drag-label';
-    interaction.targetDimId = hit.dim.id;
-    updateDimListUI();
-    requestRender();
-    return;
-  }
-
-  if (hit && hit.type === 'line') {
-    const alreadySelected = state.selectedId === hit.dim.id;
-    state.selectedId = hit.dim.id;
-    updateDimListUI();
-    requestRender();
-    if (alreadySelected || state.mode === 'select') {
-      openDimEditor(hit.dim, true);
-    } else {
-      openDimEditor(hit.dim, false);
+    if (hit && hit.type === 'label') {
+      state.selectedId = hit.dim.id;
+      interaction.activeAction = 'drag-label';
+      interaction.targetDimId = hit.dim.id;
+      updateDimListUI();
+      requestRender();
+      return;
     }
-    interaction.activeAction = null;
-    return;
+
+    if (hit && hit.type === 'line') {
+      const alreadySelected = state.selectedId === hit.dim.id;
+      state.selectedId = hit.dim.id;
+      updateDimListUI();
+      requestRender();
+      if (alreadySelected) {
+        openDimEditor(hit.dim, true);
+      } else {
+        openDimEditor(hit.dim, false);
+      }
+      interaction.activeAction = null;
+      return;
+    }
   }
 
   // Empty canvas area clicked
@@ -1139,11 +1156,13 @@ function handlePointerMove(e) {
       return;
     }
 
-    // Update hover cursor for handles/lines
-    if (e.pointerType === 'mouse') {
+    // Update hover cursor for handles/lines in move/select mode
+    if (e.pointerType === 'mouse' && state.mode === 'select') {
       const hit = hitTestDimensions(els.canvas, state, pt.x, pt.y);
       els.canvas.classList.toggle('hover-handle', Boolean(hit && (hit.type === 'start' || hit.type === 'end')));
       els.canvas.classList.toggle('hover-line', Boolean(hit && (hit.type === 'line' || hit.type === 'label')));
+    } else {
+      els.canvas.classList.remove('hover-handle', 'hover-line');
     }
     return;
   }
@@ -1340,11 +1359,11 @@ function handlePointerUp(e) {
 }
 
 function handleWheel(e) {
+  if (e.ctrlKey) return; // Handled globally to prevent page zoom and scale image only
   if (!state.img || state.view !== 'editor') return;
   e.preventDefault();
   const pt = getCanvasLocalPoint(e);
-  const zoomIntensity = e.ctrlKey ? 0.01 : 0.0018;
-  const factor = Math.exp(-e.deltaY * zoomIntensity);
+  const factor = Math.exp(-e.deltaY * 0.0018);
   setZoomAroundPoint(state.camera.scale * factor, pt.x, pt.y);
 }
 
@@ -1489,9 +1508,10 @@ function bindEvents() {
   });
   els.zoomResetBtn.addEventListener('click', fitImageToView);
 
-  // Tool dock
-  els.modeDrawBtn.addEventListener('click', () => setMode('draw'));
-  els.modePanBtn.addEventListener('click', () => setMode('select'));
+  // Tool dock (one-shot add dimension button toggles draw mode; returns to move mode after adding)
+  els.modeDrawBtn.addEventListener('click', () => {
+    setMode(state.mode === 'draw' ? 'select' : 'draw');
+  });
 
   els.snapToggleBtn.addEventListener('click', () => {
     state.snapEnabled = !state.snapEnabled;
@@ -1577,7 +1597,7 @@ function bindEvents() {
     showToast('すべての寸法線を削除しました');
   });
 
-  els.cancelPendingBtn.addEventListener('click', cancelPendingPoint);
+  els.cancelPendingBtn.addEventListener('click', () => setMode('select'));
 
   // Dimension value inline editor
   els.dimValueInput.addEventListener('input', () => {
@@ -1675,8 +1695,123 @@ function bindEvents() {
   els.canvas.addEventListener('pointermove', handlePointerMove);
   els.canvas.addEventListener('pointerup', handlePointerUp);
   els.canvas.addEventListener('pointercancel', handlePointerUp);
+  els.canvas.addEventListener('lostpointercapture', (e) => {
+    if (interaction.pointers.has(e.pointerId)) {
+      interaction.pointers.delete(e.pointerId);
+      if (interaction.pointers.size === 0) {
+        interaction.isPinching = false;
+      }
+    }
+  });
   els.canvas.addEventListener('wheel', handleWheel, { passive: false });
   els.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Prevent browser/viewport pinch-zoom globally; zoom only the image in editor mode
+  let activeTouchCount = 0;
+  let safariGestureStartScale = null;
+
+  document.addEventListener(
+    'touchstart',
+    (e) => {
+      activeTouchCount = e.touches.length;
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'touchmove',
+    (e) => {
+      activeTouchCount = e.touches.length;
+      if (e.touches.length > 1) {
+        e.preventDefault();
+      }
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'touchend',
+    (e) => {
+      activeTouchCount = e.touches.length;
+    },
+    { passive: true }
+  );
+
+  document.addEventListener(
+    'touchcancel',
+    (e) => {
+      activeTouchCount = e.touches.length;
+    },
+    { passive: true }
+  );
+
+  document.addEventListener(
+    'gesturestart',
+    (e) => {
+      e.preventDefault();
+      if (
+        state.view === 'editor' &&
+        state.img &&
+        activeTouchCount === 0 &&
+        !interaction.isPinching &&
+        interaction.pointers.size < 2
+      ) {
+        safariGestureStartScale = state.camera.scale;
+      } else {
+        safariGestureStartScale = null;
+      }
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'gesturechange',
+    (e) => {
+      e.preventDefault();
+      if (
+        safariGestureStartScale !== null &&
+        state.view === 'editor' &&
+        state.img &&
+        activeTouchCount === 0 &&
+        !interaction.isPinching &&
+        interaction.pointers.size < 2 &&
+        typeof e.scale === 'number'
+      ) {
+        const rect = els.canvas.getBoundingClientRect();
+        const sx = typeof e.clientX === 'number' ? e.clientX - rect.left : rect.width / 2;
+        const sy = typeof e.clientY === 'number' ? e.clientY - rect.top : rect.height / 2;
+        setZoomAroundPoint(safariGestureStartScale * e.scale, sx, sy);
+      }
+    },
+    { passive: false }
+  );
+
+  document.addEventListener(
+    'gestureend',
+    (e) => {
+      e.preventDefault();
+      safariGestureStartScale = null;
+    },
+    { passive: false }
+  );
+
+  // Prevent trackpad pinch / Ctrl+wheel from zooming the entire page; zoom image instead
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      if (state.view === 'editor' && state.img) {
+        const pt = getCanvasLocalPoint(e);
+        const factor = Math.exp(-e.deltaY * 0.01);
+        setZoomAroundPoint(state.camera.scale * factor, pt.x, pt.y);
+      }
+    },
+    { passive: false }
+  );
 
   // Global keyboard shortcuts
   window.addEventListener('keydown', (e) => {
@@ -1706,7 +1841,7 @@ function bindEvents() {
     if (state.view !== 'editor') return;
 
     if (e.key === 'Escape') {
-      if (state.pendingStart) cancelPendingPoint();
+      if (state.mode === 'draw') setMode('select');
       else {
         closeDimEditor();
         closeStylePopover();

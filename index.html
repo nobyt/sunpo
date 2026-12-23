@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#141619" />
   <meta name="description" content="写真を撮って家具や部屋に寸法線を引いて記録できるPWAアプリ。拡大・ルーペ機能で矢印の位置を精密に指定できます。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -164,13 +164,9 @@
         <!-- Bottom Floating Tool Dock -->
         <nav class="tool-dock" aria-label="描画ツール">
           <div class="tool-group mode-group">
-            <button id="modeDrawBtn" class="tool-btn active" data-mode="draw" title="寸法線を引く (D)">
+            <button id="modeDrawBtn" class="tool-btn" data-mode="draw" title="寸法を追加 (D)" aria-pressed="false">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="9 8 5 12 9 16"/><polyline points="15 8 19 12 15 16"/><line x1="4" y1="6" x2="4" y2="18"/><line x1="20" y1="6" x2="20" y2="18"/></svg>
-              <span>寸法線</span>
-            </button>
-            <button id="modePanBtn" class="tool-btn" data-mode="select" title="選択・移動・パン (V / Space)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v0"/><path d="M14 10V4a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2v0a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
-              <span>移動・選択</span>
+              <span>寸法を追加</span>
             </button>
           </div>
 
